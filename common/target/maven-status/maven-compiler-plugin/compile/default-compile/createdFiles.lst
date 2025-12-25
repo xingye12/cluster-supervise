@@ -1,0 +1,6 @@
+com\example\supervise\common\data\CommandType.class
+com\example\supervise\common\data\Server.class
+com\example\supervise\common\data\Client.class
+com\example\supervise\common\data\Data.class
+com\example\supervise\common\data\Report.class
+com\example\supervise\common\data\Command.class

@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(mkdir:*)",
+      "Bash(mvn clean compile:*)",
+      "Bash(mvn clean install:*)",
+      "Bash(timeout 15 mvn spring-boot:run:*)",
+      "Bash(xargs:*)",
+      "Bash(mvn clean package:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

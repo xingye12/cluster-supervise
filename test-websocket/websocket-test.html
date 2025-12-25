@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebSocket 连接测试</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 20px;
+            min-height: 100vh;
+        }
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+            padding: 30px;
+        }
+        h1 {
+            color: #333;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        .status {
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            text-align: center;
+            font-weight: bold;
+        }
+        .status.disconnected {
+            background: #fee;
+            color: #c33;
+        }
+        .status.connected {
+            background: #efe;
+            color: #3c3;
+        }
+        .status.connecting {
+            background: #ffd;
+            color: #990;
+        }
+        .control-panel {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        input {
+            flex: 1;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+        input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        button {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 5px;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .btn-connect {
+            background: #667eea;
+            color: white;
+        }
+        .btn-connect:hover {
+            background: #5568d3;
+        }
+        .btn-disconnect {
+            background: #f55;
+            color: white;
+        }
+        .btn-disconnect:hover {
+            background: #e44;
+        }
+        .btn-send {
+            background: #4CAF50;
+            color: white;
+        }
+        .btn-send:hover {
+            background: #45a049;
+        }
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .message-panel {
+            margin-top: 20px;
+        }
+        .message-panel h3 {
+            margin-bottom: 10px;
+            color: #555;
+        }
+        #messages {
+            width: 100%;
+            min-height: 300px;
+            max-height: 500px;
+            overflow-y: auto;
+            border: 2px solid #ddd;
+            border-radius: 5px;
+            padding: 15px;
+            background: #f9f9f9;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+        }
+        .message {
+            margin-bottom: 10px;
+            padding: 8px;
+            border-radius: 3px;
+            border-left: 3px solid #667eea;
+            background: white;
+        }
+        .message.sent {
+            border-left-color: #4CAF50;
+        }
+        .message.received {
+            border-left-color: #2196F3;
+        }
+        .message.error {
+            border-left-color: #f44336;
+            background: #fee;
+        }
+        .message .time {
+            color: #999;
+            font-size: 11px;
+            margin-right: 10px;
+        }
+        .message .type {
+            font-weight: bold;
+            margin-right: 10px;
+        }
+        .message.sent .type { color: #4CAF50; }
+        .message.received .type { color: #2196F3; }
+        .message.error .type { color: #f44336; }
+        .info-box {
+            background: #e3f2fd;
+            border-left: 4px solid #2196F3;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 5px;
+        }
+        .info-box h4 {
+            color: #1976D2;
+            margin-bottom: 8px;
+        }
+        .info-box ul {
+            margin-left: 20px;
+            color: #555;
+        }
+        .info-box li {
+            margin: 5px 0;
+        }
+        .clear-btn {
+            background: #ff9800;
+            color: white;
+            padding: 8px 16px;
+            font-size: 12px;
+            margin-bottom: 10px;
+        }
+        .clear-btn:hover {
+            background: #f57c00;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔌 WebSocket 连接测试工具</h1>
+
+        <div class="info-box">
+            <h4>📝 测试说明</h4>
+            <ul>
+                <li>默认连接地址：<strong>ws://localhost:9092/ws</strong></li>
+                <li>确保 WebServer 已启动（运行 <code>cd WebServer && mvn spring-boot:run</code>）</li>
+                <li>可以自定义连接地址进行测试</li>
+                <li>支持发送文本消息并接收服务器响应</li>
+            </ul>
+        </div>
+
+        <div id="status" class="status disconnected">⚫ 未连接</div>
+
+        <div class="control-panel">
+            <input type="text" id="wsUrl" value="ws://localhost:9092/ws" placeholder="WebSocket 地址">
+            <button id="connectBtn" class="btn-connect" onclick="connect()">连接</button>
+            <button id="disconnectBtn" class="btn-disconnect" onclick="disconnect()" disabled>断开</button>
+        </div>
+
+        <div class="control-panel">
+            <input type="text" id="messageInput" placeholder="输入要发送的消息..." onkeypress="if(event.key==='Enter') sendMessage()">
+            <button id="sendBtn" class="btn-send" onclick="sendMessage()" disabled>发送消息</button>
+        </div>
+
+        <div class="message-panel">
+            <h3>📨 消息记录</h3>
+            <button class="clear-btn" onclick="clearMessages()">清空记录</button>
+            <div id="messages"></div>
+        </div>
+    </div>
+
+    <script>
+        let websocket = null;
+        let messageCount = 0;
+
+        function connect() {
+            const url = document.getElementById('wsUrl').value;
+
+            if (!url) {
+                alert('请输入 WebSocket 地址');
+                return;
+            }
+
+            updateStatus('connecting', '🟡 正在连接...');
+            logMessage('info', '正在连接到: ' + url);
+
+            try {
+                websocket = new WebSocket(url);
+
+                websocket.onopen = function(event) {
+                    updateStatus('connected', '🟢 已连接');
+                    logMessage('success', '连接成功！');
+                    document.getElementById('connectBtn').disabled = true;
+                    document.getElementById('disconnectBtn').disabled = false;
+                    document.getElementById('sendBtn').disabled = false;
+                    document.getElementById('wsUrl').disabled = true;
+                };
+
+                websocket.onmessage = function(event) {
+                    logMessage('received', '收到消息: ' + event.data);
+                };
+
+                websocket.onerror = function(event) {
+                    updateStatus('disconnected', '🔴 连接错误');
+                    logMessage('error', '连接错误: ' + (event.data || '未知错误'));
+                };
+
+                websocket.onclose = function(event) {
+                    updateStatus('disconnected', '⚫ 已断开');
+                    logMessage('info', '连接已关闭 - Code: ' + event.code + ', Reason: ' + event.reason);
+                    document.getElementById('connectBtn').disabled = false;
+                    document.getElementById('disconnectBtn').disabled = true;
+                    document.getElementById('sendBtn').disabled = true;
+                    document.getElementById('wsUrl').disabled = false;
+                };
+
+            } catch (error) {
+                updateStatus('disconnected', '🔴 连接失败');
+                logMessage('error', '连接异常: ' + error.message);
+            }
+        }
+
+        function disconnect() {
+            if (websocket) {
+                websocket.close();
+                websocket = null;
+            }
+        }
+
+        function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const message = input.value.trim();
+
+            if (!message) {
+                alert('请输入要发送的消息');
+                return;
+            }
+
+            if (websocket && websocket.readyState === WebSocket.OPEN) {
+                websocket.send(message);
+                logMessage('sent', '发送消息: ' + message);
+                input.value = '';
+            } else {
+                alert('WebSocket 未连接');
+            }
+        }
+
+        function updateStatus(status, text) {
+            const statusDiv = document.getElementById('status');
+            statusDiv.className = 'status ' + status;
+            statusDiv.textContent = text;
+        }
+
+        function logMessage(type, message) {
+            const messagesDiv = document.getElementById('messages');
+            const messageEl = document.createElement('div');
+            messageEl.className = 'message ' + type;
+
+            const time = new Date().toLocaleTimeString('zh-CN');
+            let typeText = '';
+
+            switch(type) {
+                case 'sent':
+                    typeText = '📤 发送';
+                    break;
+                case 'received':
+                    typeText = '📥 接收';
+                    break;
+                case 'error':
+                    typeText = '❌ 错误';
+                    break;
+                case 'success':
+                    typeText = '✅ 成功';
+                    break;
+                default:
+                    typeText = 'ℹ️ 信息';
+            }
+
+            messageEl.innerHTML = `
+                <span class="time">[${time}]</span>
+                <span class="type">${typeText}</span>
+                <span class="content">${escapeHtml(message)}</span>
+            `;
+
+            messagesDiv.appendChild(messageEl);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+
+            messageCount++;
+            if (messageCount > 100) {
+                messagesDiv.removeChild(messagesDiv.firstChild);
+                messageCount--;
+            }
+        }
+
+        function clearMessages() {
+            document.getElementById('messages').innerHTML = '';
+            messageCount = 0;
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // 页面加载完成后的提示
+        window.onload = function() {
+            logMessage('info', '测试页面已加载，请点击"连接"按钮开始测试');
+        };
+    </script>
+</body>
+</html>
