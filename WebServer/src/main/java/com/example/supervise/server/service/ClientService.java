@@ -85,6 +85,22 @@ public class ClientService {
             Common.clients.getClients().put(newName, clientToUpdate);
             logger.info("用新key: {} 插入 Client 对象", newName);
 
+            // 更新数据库中所有历史记录的名称
+            updateHistoryRecordName(oldName, newName);
+            logger.info("已更新数据库中所有历史记录的名称: {} -> {}", oldName, newName);
+
+            // 更新ClientChannelManager中的Channel映射
+            try {
+                com.example.supervise.server.net.ClientChannelManager channelManager =
+                    com.example.supervise.server.utils.SpringContextUtils.getBean(com.example.supervise.server.net.ClientChannelManager.class);
+                if (channelManager != null) {
+                    channelManager.updateClientName(oldName, newName);
+                    logger.info("已更新ClientChannelManager中的Channel映射: {} -> {}", oldName, newName);
+                }
+            } catch (Exception ex) {
+                logger.warn("更新ClientChannelManager失败: {}", ex.getMessage());
+            }
+
             // 验证更新
             Client verifyClient = Common.clients.getClients().get(newName);
             if (verifyClient != null && newName.equals(verifyClient.getName())) {
@@ -149,10 +165,30 @@ public class ClientService {
             client.setIp(clientIp);
         }
 
-        client.setOnline(true);
+        // 检查是否已存在该IP的客户端（用于恢复客户端重启后的名称）
+        Client existingClient = null;
+        String existingClientName = null;
+        for (Client c : Common.clients.getClients().values()) {
+            if (client.getIp().equals(c.getIp())) {
+                existingClient = c;
+                existingClientName = c.getName();
+                break;
+            }
+        }
 
-        // 加入全局客户端集合
-        Common.clients.getClients().put(client.getName(), client);
+        // 如果该IP的客户端已存在，使用旧名称而不是客户端发送的新名称
+        if (existingClient != null) {
+            logger.info("检测到客户端 [{}] 重新上线，恢复旧名称: {}", client.getIp(), existingClientName);
+            client.setName(existingClientName);
+            // 更新客户端的其他信息（如硬件信息）
+            existingClient.setOnline(true);
+            // 用更新后的客户端对象替换旧的
+            Common.clients.getClients().put(existingClientName, existingClient);
+        } else {
+            // 新客户端，直接添加
+            client.setOnline(true);
+            Common.clients.getClients().put(client.getName(), client);
+        }
 
         logger.info("客户端 [{}] 上线! IP: {}", client.getName(), client.getIp());
 
@@ -180,20 +216,58 @@ public class ClientService {
     }
 
     /**
+     * 更新数据库中所有历史记录的客户端名称
+     * @param oldName 旧名称
+     * @param newName 新名称
+     */
+    private void updateHistoryRecordName(String oldName, String newName) {
+        try {
+            // 查询所有旧名称的记录
+            List<Record> oldRecords = Common.recordRepository.getList().stream()
+                .filter(r -> oldName.equals(r.getName()))
+                .collect(java.util.stream.Collectors.toList());
+
+            logger.info("找到 {} 条需要更新名称的历史记录", oldRecords.size());
+
+            // 更新每条记录的名称
+            for (Record record : oldRecords) {
+                record.setName(newName);
+                Common.recordRepository.save(record);
+            }
+
+            logger.info("成功更新 {} 条历史记录的名称", oldRecords.size());
+        } catch (Exception e) {
+            logger.error("更新历史记录名称失败: oldName={}, newName={}", oldName, newName, e);
+        }
+    }
+
+    /**
      * 处理客户端下线
      */
     public void handleClientOffline(Client client) {
         if (client != null) {
-            // 更新客户端在线状态
-            Client storedClient = Common.clients.getClients().get(client.getName());
-            if (storedClient != null) {
-                storedClient.setOnline(false);
+            // 使用IP查找客户端（因为重命名后客户端可能使用旧名称）
+            Client storedClient = null;
+            for (Client c : Common.clients.getClients().values()) {
+                if (client.getIp().equals(c.getIp())) {
+                    storedClient = c;
+                    break;
+                }
             }
 
-            logger.info("客户端 [{}] 下线! IP: {}", client.getName(), client.getIp());
+            if (storedClient != null) {
+                storedClient.setOnline(false);
+                logger.info("客户端 [{}] 下线! IP: {}", storedClient.getName(), client.getIp());
+            } else {
+                logger.warn("未找到匹配的客户端: Name={}, IP={}", client.getName(), client.getIp());
+            }
 
-            // 向前端推送客户端下线消息
-            pushClientOfflineToFront(client);
+            // 向前端推送客户端下线消息（使用正确的新名称）
+            if (storedClient != null) {
+                pushClientOfflineToFront(storedClient);
+            } else {
+                pushClientOfflineToFront(client);
+            }
         }
     }
 

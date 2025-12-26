@@ -38,6 +38,6 @@ public interface RecordRepository extends JpaRepository<Record, Long> {
     List<Record> getList();
     
     
-    @Query("from Record t where t.name=:name and :start < t.timestamp and -1L != :end order by t.timestamp desc")
+    @Query("from Record t where t.name=:name and t.timestamp > :start and t.timestamp < :end order by t.timestamp desc")
     List<Record> getRecords(@Param("name") String name, @Param("start") Long start, @Param("end") Long end);
 }

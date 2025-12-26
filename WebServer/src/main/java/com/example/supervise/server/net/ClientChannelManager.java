@@ -40,6 +40,21 @@ public class ClientChannelManager {
     }
 
     /**
+     * 更新客户端名称
+     * @param oldName 旧的客户端名称
+     * @param newName 新的客户端名称
+     */
+    public void updateClientName(String oldName, String newName) {
+        Channel channel = clientChannels.remove(oldName);
+        if (channel != null) {
+            clientChannels.put(newName, channel);
+            logger.info("客户端Channel名称已更新: OldName={}, NewName={}", oldName, newName);
+        } else {
+            logger.warn("更新客户端名称失败：未找到旧名称 - OldName={}", oldName);
+        }
+    }
+
+    /**
      * 根据客户端名称获取Channel
      */
     public Channel getClientChannel(String clientName) {
